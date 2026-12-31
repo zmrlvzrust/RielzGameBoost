@@ -38,7 +38,7 @@ class EmergencyRestoreReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_RESTORE = "com.aistudio.arielgaming.xkvqrm.ACTION_EMERGENCY_RESTORE"
-        const val ACTION_STOP_HUD = "com.aistudio.arielgaming.xkvqrm.ACTION_STOP_HUD"
+        const val ACTION_RESTORE = "com.aistudio.rielzgameboost.zmrqtv.ACTION_EMERGENCY_RESTORE"
+        const val ACTION_STOP_HUD = "com.aistudio.rielzgameboost.zmrqtv.ACTION_STOP_HUD"
     }
 }

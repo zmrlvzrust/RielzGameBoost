@@ -37,7 +37,7 @@ class RielzRepository(private val dao: RielzDao) {
             ProtectedAppEntity("com.android.networkstack", "Network Stack", "Koneksi Internet & Wi-Fi", true),
             ProtectedAppEntity("moe.shizuku.privileged.api", "Shizuku", "Jembatan Sistem Non-Root", true),
             ProtectedAppEntity("com.transsion.gamespace.app", "XArena / GameSpace", "Daemon Game OEM", true),
-            ProtectedAppEntity("com.aistudio.arielgaming.xkvqrm", "RielzGameBoost", "Aplikasi Utama", true)
+            ProtectedAppEntity("com.aistudio.rielzgameboost.zmrqtv", "RielzGameBoost", "Aplikasi Utama", true)
         )
         dao.insertProtectedAppsIgnore(systemProtected)
 

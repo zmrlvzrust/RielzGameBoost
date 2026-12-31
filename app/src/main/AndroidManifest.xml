@@ -78,8 +78,8 @@
             android:name=".service.EmergencyRestoreReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.aistudio.arielgaming.xkvqrm.ACTION_EMERGENCY_RESTORE" />
-                <action android:name="com.aistudio.arielgaming.xkvqrm.ACTION_STOP_HUD" />
+                <action android:name="com.aistudio.rielzgameboost.zmrqtv.ACTION_EMERGENCY_RESTORE" />
+                <action android:name="com.aistudio.rielzgameboost.zmrqtv.ACTION_STOP_HUD" />
             </intent-filter>
         </receiver>
 

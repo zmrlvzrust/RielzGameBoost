@@ -618,11 +618,11 @@ class FloatingHudService : Service() {
         const val CHANNEL_ALERT = "rielz_alert_channel"
         const val NOTIF_ID = 4201
 
-        const val ACTION_STOP = "com.aistudio.arielgaming.xkvqrm.HUD_STOP"
-        const val ACTION_SHOW_AFK_DIM = "com.aistudio.arielgaming.xkvqrm.AFK_DIM_SHOW"
-        const val ACTION_HIDE_AFK_DIM = "com.aistudio.arielgaming.xkvqrm.AFK_DIM_HIDE"
-        const val ACTION_TOGGLE_CROSSHAIR = "com.aistudio.arielgaming.xkvqrm.TOGGLE_CROSSHAIR"
-        const val ACTION_RELOAD_PREFS = "com.aistudio.arielgaming.xkvqrm.RELOAD_PREFS"
+        const val ACTION_STOP = "com.aistudio.rielzgameboost.zmrqtv.HUD_STOP"
+        const val ACTION_SHOW_AFK_DIM = "com.aistudio.rielzgameboost.zmrqtv.AFK_DIM_SHOW"
+        const val ACTION_HIDE_AFK_DIM = "com.aistudio.rielzgameboost.zmrqtv.AFK_DIM_HIDE"
+        const val ACTION_TOGGLE_CROSSHAIR = "com.aistudio.rielzgameboost.zmrqtv.TOGGLE_CROSSHAIR"
+        const val ACTION_RELOAD_PREFS = "com.aistudio.rielzgameboost.zmrqtv.RELOAD_PREFS"
 
         @Volatile
         var isRunning: Boolean = false
