@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="obsidian_bg">#0B0D11</color>
+    <color name="ocean_deep">#12161E</color>
+    <color name="ocean_surface">#161B24</color>
+    <color name="electric_cyan">#3898FF</color>
+</resources>

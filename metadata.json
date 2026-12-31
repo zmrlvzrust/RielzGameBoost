@@ -1,0 +1,6 @@
+{
+  "name": "RielzGameBoost",
+  "description": "High-efficiency Android gaming cockpit with real FPS telemetry, Shizuku AIDL bridge, triple-protected RAM purge, native View overlays, AFK OLED dim mode, and reversible system snapshots.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

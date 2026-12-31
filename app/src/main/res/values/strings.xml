@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">RielzGameBoost</string>
+    <string name="notif_channel_hud">Layanan HUD &amp; Telemetri</string>
+    <string name="notif_channel_alert">Peringatan Suhu &amp; Sistem</string>
+    <string name="notif_hud_title">RielzGameBoost Aktif</string>
+    <string name="notif_hud_text">Memantau telemetri real-time tanpa memalsukan data.</string>
+    <string name="action_emergency_restore">Pulihkan Sistem</string>
+    <string name="action_stop_hud">Tutup HUD</string>
+    <string name="tile_label">Rielz Boost</string>
+</resources>
