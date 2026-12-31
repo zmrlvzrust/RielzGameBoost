@@ -43,6 +43,7 @@ abstract class RielzDatabase : RoomDatabase() {
                     "rielz_game_boost.db"
                 )
                     .addMigrations(MIGRATION_1_2)
+                    .enableMultiInstanceInvalidation()
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

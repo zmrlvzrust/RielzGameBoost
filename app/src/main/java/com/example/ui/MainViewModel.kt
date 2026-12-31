@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -117,7 +118,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _updateState = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
     val updateState: StateFlow<UpdateCheckResult> = _updateState.asStateFlow()
 
-    private val _hudRunning = MutableStateFlow(FloatingHudService.isRunning)
+    private val _hudRunning = MutableStateFlow(FloatingHudService.isServiceAlive(app))
     val hudRunning: StateFlow<Boolean> = _hudRunning.asStateFlow()
 
     private val _compilingPackage = MutableStateFlow<String?>(null)
@@ -141,6 +142,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var lastSniperAtMs: Long = 0L
     private var lastManualRamWarnAtMs: Long = 0L
     private var sniperRunsThisSession: Int = 0
+    private var keepAliveAppliedForSession: Boolean = false
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -234,7 +236,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val fpsSample = fpsEngine.sample(targetPkg, app.packageName)
-                val zones = if (shizukuStatus.value.isOperational) {
+                val shizukuReady = shizukuStatus.value.isOperational
+                if (shizukuReady && !keepAliveAppliedForSession) {
+                    keepAliveAppliedForSession = true
+                    shizukuBridge.applyKeepAliveForSelf()
+                } else if (!shizukuReady) {
+                    keepAliveAppliedForSession = false
+                }
+                val zones = if (shizukuReady) {
                     telemetryReader.readThermalZones()
                 } else emptyList()
 
@@ -295,7 +304,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     now = snap.timestampMs
                 )
 
-                _hudRunning.value = FloatingHudService.isRunning
+                _hudRunning.value = FloatingHudService.isServiceAlive(app)
                 delay(interval)
             }
         }
@@ -565,7 +574,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun emergencyRestoreAll() {
         viewModelScope.launch {
             val (ok, fail) = tweakEngine.restoreAllSnapshots()
-            if (FloatingHudService.isRunning) {
+            if (FloatingHudService.isServiceAlive(app)) {
                 FloatingHudService.stop(app)
                 _hudRunning.value = false
             }
@@ -682,12 +691,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiMessages.tryEmit("Aktifkan izin Overlay (Tampil di atas aplikasi lain) dulu")
             return
         }
-        if (FloatingHudService.isRunning) {
+        if (FloatingHudService.isServiceAlive(app)) {
             FloatingHudService.stop(app)
             _hudRunning.value = false
             _uiMessages.tryEmit("Floating HUD & Edge Cockpit dimatikan")
         } else {
-            FloatingHudService.start(app)
+            FloatingHudService.start(app, prefs = prefsState.value)
             _hudRunning.value = true
             _uiMessages.tryEmit("Floating HUD & Edge Cockpit aktif")
         }
@@ -698,7 +707,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiMessages.tryEmit("Aktifkan izin Overlay untuk memakai AFK Layar Gelap")
             return
         }
-        FloatingHudService.start(app, FloatingHudService.ACTION_SHOW_AFK_DIM)
+        FloatingHudService.start(app, FloatingHudService.ACTION_SHOW_AFK_DIM, prefsState.value)
         _hudRunning.value = true
     }
 
@@ -706,8 +715,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val next = !prefsState.value.crosshairEnabled
             prefs.setCrosshairEnabled(next)
-            if (FloatingHudService.isRunning) {
-                FloatingHudService.start(app, FloatingHudService.ACTION_RELOAD_PREFS)
+            val updated = prefsState.value.copy(crosshairEnabled = next)
+            if (FloatingHudService.isServiceAlive(app)) {
+                FloatingHudService.start(app, FloatingHudService.ACTION_RELOAD_PREFS, updated)
             }
             _uiMessages.tryEmit(if (next) "Crosshair diaktifkan" else "Crosshair dimatikan")
         }
@@ -757,8 +767,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updatePreference(block: suspend () -> Unit) {
         viewModelScope.launch {
             block()
-            if (FloatingHudService.isRunning) {
-                FloatingHudService.start(app, FloatingHudService.ACTION_RELOAD_PREFS)
+            val latest = prefs.prefsFlow.first()
+            if (FloatingHudService.isServiceAlive(app)) {
+                FloatingHudService.start(app, FloatingHudService.ACTION_RELOAD_PREFS, latest)
             }
         }
     }

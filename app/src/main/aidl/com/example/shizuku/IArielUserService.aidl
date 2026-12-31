@@ -28,4 +28,6 @@ interface IArielUserService {
     int killAllCachedProcesses() = 23;
     int trimAppCaches(String sizeLimit) = 24;
     String readTopMemoryConsumers() = 25;
+    int whitelistFromDoze(String packageName) = 26;
+    String readSurfaceFlingerFlipCount() = 27;
 }

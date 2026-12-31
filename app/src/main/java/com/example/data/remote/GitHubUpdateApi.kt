@@ -21,7 +21,7 @@ data class GitHubReleaseResponse(
 )
 
 interface GitHubUpdateApi {
-    @Headers("Accept: application/vnd.github+json", "User-Agent: RielzGameBoost/1.0")
+    @Headers("Accept: application/vnd.github+json", "User-Agent: RielzGameBoost/2.0")
     @GET("repos/zmrlvzrust/RielzGameBoost/releases/latest")
     suspend fun getLatestRelease(): GitHubReleaseResponse
 

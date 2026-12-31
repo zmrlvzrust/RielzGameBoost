@@ -29,7 +29,7 @@ class ShizukuBridge(private val context: Context) {
 
     private val serviceArgs: Shizuku.UserServiceArgs by lazy {
         Shizuku.UserServiceArgs(ComponentName(context.packageName, ArielUserService::class.java.name))
-            .daemon(false)
+            .daemon(true)
             .processNameSuffix("ariel_service")
             .debuggable(BuildConfig.DEBUG)
             .version(BuildConfig.VERSION_CODE)
@@ -359,5 +359,43 @@ class ShizukuBridge(private val context: Context) {
             .map { (pkg, totalKb) -> RamConsumerEntry(packageName = pkg, pssMb = totalKb / 1024L) }
             .filter { it.pssMb > 0L }
             .sortedByDescending { it.pssMb }
+    }
+
+    suspend fun whitelistFromDoze(pkg: String): Boolean = withContext(Dispatchers.IO) {
+        val svc = serviceOrNull() ?: return@withContext false
+        runCatching { svc.whitelistFromDoze(pkg) == 0 }.getOrDefault(false)
+    }
+
+    suspend fun applyKeepAliveForSelf(): Int = withContext(Dispatchers.IO) {
+        if (serviceOrNull() == null) return@withContext 0
+        var applied = 0
+        listOf(context.packageName, "moe.shizuku.privileged.api").forEach { pkg ->
+            if (whitelistFromDoze(pkg)) applied++
+            if (setRunAnyInBackground(pkg, true)) applied++
+            if (setStandbyBucket(pkg, "active")) applied++
+        }
+        applied
+    }
+
+    /**
+     * Reads real compositor page flip counter from SurfaceFlinger (Binder tx 1013 or dumpsys fallback).
+     */
+    suspend fun readSurfaceFlingerFlipCount(): Long? = withContext(Dispatchers.IO) {
+        val svc = serviceOrNull() ?: return@withContext null
+        val raw = runCatching { svc.readSurfaceFlingerFlipCount().orEmpty() }.getOrDefault("")
+        if (raw.isBlank()) return@withContext null
+        if (raw.startsWith("BINDER:")) {
+            // Formats:
+            // - Result: Parcel(0001a2b3    '....')
+            // - Result: Parcel(00000000 0001a2b3   '........')
+            val parcelBody = Regex("Parcel\\(([^')]+)").find(raw)?.groupValues?.getOrNull(1) ?: return@withContext null
+            val words = Regex("[0-9a-fA-F]{8}").findAll(parcelBody).map { it.value }.toList()
+            if (words.isEmpty()) return@withContext null
+            val targetHex = if (words.size >= 2 && words[0] == "00000000") words[1] else words[0]
+            return@withContext targetHex.toLongOrNull(16)?.takeIf { it > 0L }
+        }
+        val decMatch = Regex("(?:flips|numFlips|totalFrames|page flips)\\s*[:=]?\\s*([0-9]+)", RegexOption.IGNORE_CASE)
+            .find(raw) ?: return@withContext null
+        decMatch.groupValues[1].toLongOrNull()?.takeIf { it > 0L }
     }
 }

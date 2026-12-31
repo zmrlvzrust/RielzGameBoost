@@ -214,7 +214,7 @@ class RielzRepository(private val dao: RielzDao) {
         }
         return JSONObject().apply {
             put("app", "RielzGameBoost")
-            put("version", "1.0")
+            put("version", "2.0")
             put("exportedAt", System.currentTimeMillis())
             put("profiles", array)
         }.toString(2)

@@ -335,25 +335,42 @@ fun CockpitTab(
                         ) {
                             HeroMetricRow(
                                 label = "1% LOW FPS",
-                                value = telemetry.fps.onePercentLowFps?.let { String.format("%.1f", it) } ?: "N/A",
-                                color = GlacialMint
+                                value = telemetry.fps.onePercentLowFps?.let { String.format("%.1f", it) } ?: "—",
+                                color = if (telemetry.fps.onePercentLowFps != null) GlacialMint else TextMuted
                             )
                             HeroMetricRow(
                                 label = "FRAME TIME",
-                                value = telemetry.fps.avgFrameTimeMs?.let { String.format("%.1f ms", it) } ?: "N/A",
-                                color = ElectricCyan
+                                value = telemetry.fps.avgFrameTimeMs?.let { String.format("%.1f ms", it) } ?: "—",
+                                color = if (telemetry.fps.avgFrameTimeMs != null) ElectricCyan else TextMuted
                             )
                             HeroMetricRow(
                                 label = "JANK RATE",
-                                value = telemetry.fps.jankPercent?.let { String.format("%.1f%%", it) } ?: "N/A",
-                                color = if ((telemetry.fps.jankPercent ?: 0f) > 8f) AmberHeat else TextPrimary
+                                value = telemetry.fps.jankPercent?.let { String.format("%.1f%%", it) } ?: "—",
+                                color = when {
+                                    telemetry.fps.jankPercent == null -> TextMuted
+                                    telemetry.fps.jankPercent > 8f -> AmberHeat
+                                    else -> TextPrimary
+                                }
                             )
                             HeroMetricRow(
                                 label = "SUHU BATERAI",
-                                value = telemetry.battery.tempCelsius?.let { String.format("%.1f°C", it) } ?: "N/A",
-                                color = if (telemetry.isThermalWarning) AmberHeat else TextPrimary
+                                value = telemetry.battery.tempCelsius?.let { String.format("%.1f°C", it) } ?: "—",
+                                color = when {
+                                    telemetry.battery.tempCelsius == null -> TextMuted
+                                    telemetry.isThermalWarning -> AmberHeat
+                                    else -> TextPrimary
+                                }
                             )
                         }
+                    }
+
+                    if (telemetry.fps.avgFps == null && telemetry.fps.statusNote.isNotBlank()) {
+                        Text(
+                            text = "Status FPS: ${telemetry.fps.statusNote}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            modifier = Modifier.testTag("cockpit_fps_diagnostic_note")
+                        )
                     }
 
                     // RAM Usage Linear Bar + Super Hemat RAM Badge

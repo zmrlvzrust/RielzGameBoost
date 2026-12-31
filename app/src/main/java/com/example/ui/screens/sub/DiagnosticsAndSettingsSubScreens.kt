@@ -3,6 +3,7 @@ package com.example.ui.screens.sub
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -32,6 +33,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +48,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.local.RielzPreferences
 import com.example.data.local.RielzPrefsState
 import com.example.data.model.DeviceTelemetrySnapshot
@@ -78,6 +82,24 @@ fun ShizukuBridgeGuideScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val powerManager = remember(context) { context.getSystemService(PowerManager::class.java) }
+    var ignoringBatteryOpt by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                (powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true)
+        )
+    }
+    DisposableEffect(lifecycleOwner, powerManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                ignoringBatteryOpt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                    (powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         SubScreenTopBar(
             title = "Shizuku Bridge",
@@ -164,6 +186,22 @@ fun ShizukuBridgeGuideScreen(
                     ) {
                         val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                         runCatching { context.startActivity(intent) }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PermissionActionRow(
+                        label = "Abaikan Optimasi Baterai (Anti-Kill)",
+                        granted = ignoringBatteryOpt,
+                        testTag = "perm_battery_opt_btn"
+                    ) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            val reqIntent = Intent(
+                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            runCatching { context.startActivity(reqIntent) }
+                                .onFailure { runCatching { context.startActivity(fallback) } }
+                        }
                     }
                 }
             }
@@ -432,7 +470,7 @@ fun UpdateAndBackupScreen(
             item {
                 GlassCard {
                     Text("Update Checker (GitHub Releases)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                    Text("Versi terpasang: v${BuildConfig.VERSION_NAME} (zmrlvzrust/RielzGameBoost)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Text("Sumber rilis: zmrlvzrust/RielzGameBoost", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     Spacer(modifier = Modifier.height(10.dp))
                     when (updateState) {
                         is UpdateCheckResult.Checking -> {
@@ -442,7 +480,8 @@ fun UpdateAndBackupScreen(
                             }
                         }
                         is UpdateCheckResult.UpToDate -> {
-                            StatusPill(label = "SUDAH TERBARU (${updateState.checkedTag ?: updateState.currentVersion})", accent = GlacialMint)
+                            val label = updateState.checkedTag?.let { "SUDAH TERBARU ($it)" } ?: "SUDAH TERBARU"
+                            StatusPill(label = label, accent = GlacialMint)
                         }
                         is UpdateCheckResult.UpdateAvailable -> {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

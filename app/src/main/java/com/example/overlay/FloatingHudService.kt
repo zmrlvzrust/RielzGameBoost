@@ -1,5 +1,6 @@
 package com.example.overlay
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -30,13 +31,13 @@ import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.RielzGameBoostApp
+import com.example.data.local.RielzPrefsState
 import com.example.data.model.OverlayControlSnapshot
 import com.example.service.EmergencyRestoreReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -72,6 +73,7 @@ class FloatingHudService : Service() {
 
     private var latestSnapshot: OverlayControlSnapshot = OverlayControlSnapshot()
     private var isSidebarExpanded = false
+    private var edgeSidebarEnabled = true
     private var sidebarOnRight = true
     private var antiBurnInEnabled = true
     private var crosshairEnabled = false
@@ -100,20 +102,11 @@ class FloatingHudService : Service() {
         createNotificationChannels()
         startForegroundSafe()
 
-        val app = application as RielzGameBoostApp
-        serviceScope.launch {
-            val prefs = app.container.preferences.prefsFlow.first()
-            sidebarOnRight = prefs.sidebarOnRight
-            antiBurnInEnabled = prefs.oledAntiBurnInEnabled
-            crosshairEnabled = prefs.crosshairEnabled
-            crosshairColor = runCatching { Color.parseColor(prefs.crosshairColorHex) }.getOrDefault(Color.parseColor("#38BDF8"))
-            crosshairSizeDp = prefs.crosshairSizeDp
-
-            if (canDrawOverlays()) {
-                attachHudPill()
-                if (prefs.edgeSidebarEnabled) attachEdgeHandle()
-                if (crosshairEnabled) attachCrosshair()
-            }
+        loadLocalPrefs()
+        if (canDrawOverlays()) {
+            attachHudPill()
+            if (edgeSidebarEnabled) attachEdgeHandle()
+            if (crosshairEnabled) attachCrosshair()
         }
 
         mainHandler.postDelayed(watchdogRunnable, 2500L)
@@ -126,6 +119,9 @@ class FloatingHudService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent != null && intent.getBooleanExtra(EXTRA_HAS_PREFS, false)) {
+            applyAndSavePrefsFromIntent(intent)
+        }
         when (intent?.action) {
             ACTION_STOP -> {
                 stopSelf()
@@ -139,6 +135,7 @@ class FloatingHudService : Service() {
             ACTION_HIDE_AFK_DIM -> afkController.dismiss()
             ACTION_TOGGLE_CROSSHAIR -> {
                 crosshairEnabled = !crosshairEnabled
+                saveLocalPrefs()
                 if (crosshairEnabled && canDrawOverlays()) {
                     attachCrosshair()
                 } else {
@@ -146,22 +143,61 @@ class FloatingHudService : Service() {
                 }
             }
             ACTION_RELOAD_PREFS -> {
-                val app = application as RielzGameBoostApp
-                serviceScope.launch {
-                    val prefs = app.container.preferences.prefsFlow.first()
-                    sidebarOnRight = prefs.sidebarOnRight
-                    antiBurnInEnabled = prefs.oledAntiBurnInEnabled
-                    crosshairEnabled = prefs.crosshairEnabled
-                    crosshairColor = runCatching { Color.parseColor(prefs.crosshairColorHex) }.getOrDefault(Color.parseColor("#38BDF8"))
-                    crosshairSizeDp = prefs.crosshairSizeDp
-                    detachCrosshair()
-                    if (crosshairEnabled && canDrawOverlays()) attachCrosshair()
+                loadLocalPrefs()
+                detachCrosshair()
+                if (crosshairEnabled && canDrawOverlays()) attachCrosshair()
+                detachEdgeHandle()
+                if (edgeSidebarEnabled && canDrawOverlays()) attachEdgeHandle()
+            }
+            null -> {
+                // START_STICKY restart or plain start: ensure views are attached using local cache
+                loadLocalPrefs()
+                if (canDrawOverlays()) {
+                    attachHudPill()
                     detachEdgeHandle()
-                    if (prefs.edgeSidebarEnabled && canDrawOverlays()) attachEdgeHandle()
+                    if (edgeSidebarEnabled) attachEdgeHandle()
+                    detachCrosshair()
+                    if (crosshairEnabled) attachCrosshair()
                 }
             }
         }
         return START_STICKY
+    }
+
+    private fun loadLocalPrefs() {
+        val sp = getSharedPreferences(HUD_PREFS_NAME, Context.MODE_PRIVATE)
+        edgeSidebarEnabled = sp.getBoolean(EXTRA_EDGE_SIDEBAR, true)
+        sidebarOnRight = sp.getBoolean(EXTRA_SIDEBAR_RIGHT, true)
+        antiBurnInEnabled = sp.getBoolean(EXTRA_ANTI_BURN_IN, true)
+        crosshairEnabled = sp.getBoolean(EXTRA_CROSSHAIR_ENABLED, false)
+        val hex = sp.getString(EXTRA_CROSSHAIR_COLOR, "#38BDF8") ?: "#38BDF8"
+        crosshairColor = runCatching { Color.parseColor(hex) }.getOrDefault(Color.parseColor("#38BDF8"))
+        crosshairSizeDp = sp.getInt(EXTRA_CROSSHAIR_SIZE, 18)
+    }
+
+    private fun saveLocalPrefs(crosshairHex: String? = null) {
+        val sp = getSharedPreferences(HUD_PREFS_NAME, Context.MODE_PRIVATE)
+        sp.edit()
+            .putBoolean(EXTRA_EDGE_SIDEBAR, edgeSidebarEnabled)
+            .putBoolean(EXTRA_SIDEBAR_RIGHT, sidebarOnRight)
+            .putBoolean(EXTRA_ANTI_BURN_IN, antiBurnInEnabled)
+            .putBoolean(EXTRA_CROSSHAIR_ENABLED, crosshairEnabled)
+            .putInt(EXTRA_CROSSHAIR_SIZE, crosshairSizeDp)
+            .apply {
+                if (crosshairHex != null) putString(EXTRA_CROSSHAIR_COLOR, crosshairHex)
+            }
+            .apply()
+    }
+
+    private fun applyAndSavePrefsFromIntent(intent: Intent) {
+        edgeSidebarEnabled = intent.getBooleanExtra(EXTRA_EDGE_SIDEBAR, edgeSidebarEnabled)
+        sidebarOnRight = intent.getBooleanExtra(EXTRA_SIDEBAR_RIGHT, sidebarOnRight)
+        antiBurnInEnabled = intent.getBooleanExtra(EXTRA_ANTI_BURN_IN, antiBurnInEnabled)
+        crosshairEnabled = intent.getBooleanExtra(EXTRA_CROSSHAIR_ENABLED, crosshairEnabled)
+        val hex = intent.getStringExtra(EXTRA_CROSSHAIR_COLOR) ?: "#38BDF8"
+        crosshairColor = runCatching { Color.parseColor(hex) }.getOrDefault(Color.parseColor("#38BDF8"))
+        crosshairSizeDp = intent.getIntExtra(EXTRA_CROSSHAIR_SIZE, crosshairSizeDp)
+        saveLocalPrefs(hex)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -185,14 +221,16 @@ class FloatingHudService : Service() {
             val ram = app.container.telemetryReader.readRam()
             val bat = app.container.telemetryReader.readBattery()
             val (fgPkg, _) = app.container.telemetryReader.detectForegroundPackage()
-            val fps = app.container.fpsEngine.sample(fgPkg, packageName)
+            val launchers = app.container.ramPurgeEngine.resolveLauncherPackages()
+            val targetPkg = fgPkg?.takeIf { it != packageName && it !in launchers }
+            val fps = app.container.fpsEngine.sample(targetPkg, packageName)
             val snap = OverlayControlSnapshot(
                 fpsLabel = fps.avgFps?.let { String.format("%.0f", it) } ?: "N/A",
                 fpsSource = fps.source,
                 ramPercent = ram.usedPercent,
                 batteryTempC = bat.tempCelsius,
                 batteryPercent = bat.levelPercent,
-                activeGameLabel = fgPkg,
+                activeGameLabel = targetPkg,
                 isShizukuConnected = app.container.shizukuBridge.status.value.isOperational,
                 isSuperLowRam = ram.usedPercent >= 82,
                 isThermalWarning = (bat.tempCelsius ?: 0f) >= 43f,
@@ -206,14 +244,14 @@ class FloatingHudService : Service() {
     }
 
     private fun refreshOverlayUi(snap: OverlayControlSnapshot) {
-        val tempStr = snap.batteryTempC?.let { String.format("%.1f°", it) } ?: "N/A"
+        val tempStr = snap.batteryTempC?.let { String.format("%.1f°", it) } ?: "—"
         val fpsText = if (snap.fpsLabel == "N/A") snap.fpsSource else "${snap.fpsLabel} ${snap.fpsSource}"
         hudPillView?.apply {
             text = "$fpsText  •  ${snap.ramPercent}%  •  $tempStr"
             background = OverlayDrawableCache.hudPill(snap.isThermalWarning)
         }
         sidebarFpsLabel?.text = if (snap.fpsLabel == "N/A") {
-            "FPS: N/A (${snap.fpsSource})"
+            "FPS: — (${snap.fpsSource})"
         } else {
             "FPS: ${snap.fpsLabel} (${snap.fpsSource})"
         }
@@ -436,6 +474,7 @@ class FloatingHudService : Service() {
         })
         panel.addView(actionBtn(if (crosshairEnabled) "Matikan Crosshair" else "Aktifkan Crosshair", false) {
             crosshairEnabled = !crosshairEnabled
+            saveLocalPrefs()
             if (crosshairEnabled) attachCrosshair() else detachCrosshair()
             detachSidebar()
         })
@@ -624,6 +663,15 @@ class FloatingHudService : Service() {
         const val ACTION_TOGGLE_CROSSHAIR = "com.aistudio.rielzgameboost.zmrqtv.TOGGLE_CROSSHAIR"
         const val ACTION_RELOAD_PREFS = "com.aistudio.rielzgameboost.zmrqtv.RELOAD_PREFS"
 
+        private const val HUD_PREFS_NAME = "hud_local_prefs"
+        private const val EXTRA_HAS_PREFS = "extra_has_prefs"
+        private const val EXTRA_EDGE_SIDEBAR = "extra_edge_sidebar"
+        private const val EXTRA_SIDEBAR_RIGHT = "extra_sidebar_right"
+        private const val EXTRA_ANTI_BURN_IN = "extra_anti_burn_in"
+        private const val EXTRA_CROSSHAIR_ENABLED = "extra_crosshair_enabled"
+        private const val EXTRA_CROSSHAIR_COLOR = "extra_crosshair_color"
+        private const val EXTRA_CROSSHAIR_SIZE = "extra_crosshair_size"
+
         @Volatile
         var isRunning: Boolean = false
             private set
@@ -631,9 +679,27 @@ class FloatingHudService : Service() {
         @Volatile
         var activeInstanceSnapshotListener: ((OverlayControlSnapshot) -> Unit)? = null
 
-        fun start(context: Context, action: String? = null) {
+        @Suppress("DEPRECATION")
+        fun isServiceAlive(context: Context): Boolean {
+            if (isRunning) return true
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+            return runCatching {
+                am.getRunningServices(50).any { it.service.className == FloatingHudService::class.java.name }
+            }.getOrDefault(false)
+        }
+
+        fun start(context: Context, action: String? = null, prefs: RielzPrefsState? = null) {
             val intent = Intent(context, FloatingHudService::class.java).apply {
                 this.action = action
+                if (prefs != null) {
+                    putExtra(EXTRA_HAS_PREFS, true)
+                    putExtra(EXTRA_EDGE_SIDEBAR, prefs.edgeSidebarEnabled)
+                    putExtra(EXTRA_SIDEBAR_RIGHT, prefs.sidebarOnRight)
+                    putExtra(EXTRA_ANTI_BURN_IN, prefs.oledAntiBurnInEnabled)
+                    putExtra(EXTRA_CROSSHAIR_ENABLED, prefs.crosshairEnabled)
+                    putExtra(EXTRA_CROSSHAIR_COLOR, prefs.crosshairColorHex)
+                    putExtra(EXTRA_CROSSHAIR_SIZE, prefs.crosshairSizeDp)
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

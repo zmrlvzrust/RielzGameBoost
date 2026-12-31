@@ -63,7 +63,7 @@ fun SystemTab(
         item {
             SectionHeader(
                 title = "System Hub",
-                subtitle = "RielzGameBoost v${BuildConfig.VERSION_NAME} • ${BuildConfig.APPLICATION_ID}"
+                subtitle = "RielzGameBoost • ${BuildConfig.APPLICATION_ID}"
             )
         }
 

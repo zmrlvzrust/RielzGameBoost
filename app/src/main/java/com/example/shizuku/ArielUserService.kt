@@ -23,10 +23,21 @@ class ArielUserService : IArielUserService.Stub() {
     }
 
     override fun getTopPackage(): String {
-        val output = runShell(arrayOf("sh", "-c", "dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity' | head -n 6"), 5L)
-        val regex = Regex("([a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)+)/")
-        val match = regex.find(output)
-        return match?.groupValues?.getOrNull(1) ?: ""
+        val commands = listOf(
+            "dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity' | head -n 8",
+            "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp' | head -n 6",
+            "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -n 6"
+        )
+        val pkgRegex = Regex("([a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)+)/")
+        for (cmd in commands) {
+            val output = runShell(arrayOf("sh", "-c", cmd), 5L)
+            if (output.isBlank() || output.startsWith("ERROR:")) continue
+            val match = pkgRegex.findAll(output)
+                .map { it.groupValues[1] }
+                .firstOrNull { it != "android" && it != "com.android.systemui" }
+            if (!match.isNullOrBlank()) return match
+        }
+        return ""
     }
 
     override fun getProtectedActivePackages(): String {
@@ -211,6 +222,26 @@ class ArielUserService : IArielUserService.Stub() {
     override fun readTopMemoryConsumers(): String {
         val raw = runShell(arrayOf("sh", "-c", "dumpsys meminfo | sed -n '/Total PSS by process:/,/Total PSS by OOM adjustment:/p' | head -n 45"), 8L)
         return if (raw.startsWith("ERROR:")) "" else raw
+    }
+
+    override fun whitelistFromDoze(packageName: String?): Int {
+        if (packageName.isNullOrBlank() || !safePkgRegex.matches(packageName)) return -1
+        return runExitCode(arrayOf("dumpsys", "deviceidle", "whitelist", "+$packageName"), 5L)
+    }
+
+    override fun readSurfaceFlingerFlipCount(): String {
+        // Standard AOSP SurfaceFlinger Binder transaction 1013 = getPageFlipCount (fast ~5ms real compositor counter)
+        val binderOut = runShell(arrayOf("service", "call", "SurfaceFlinger", "1013"), 3L).trim()
+        val hasHexParcel = binderOut.contains(Regex("Parcel\\(\\s*[0-9a-fA-F]{8}"))
+        if (hasHexParcel && !binderOut.contains("Error", ignoreCase = true) && !binderOut.contains("NULL", ignoreCase = true)) {
+            return "BINDER:$binderOut"
+        }
+        // Fallback: parse flips/totalFrames from dumpsys SurfaceFlinger
+        val dumpOut = runShell(
+            arrayOf("sh", "-c", "dumpsys SurfaceFlinger | grep -iE 'flips=|numFlips=|totalFrames=|page flips' | head -n 8"),
+            4L
+        ).trim()
+        return if (dumpOut.isBlank() || dumpOut.startsWith("ERROR:")) "" else "DUMP:$dumpOut"
     }
 
     private fun runShell(cmd: Array<String>, timeoutSec: Long): String {
